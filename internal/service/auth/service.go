@@ -15,23 +15,22 @@ import (
 )
 
 type service struct {
-	users             port.UserRepository
-	passwords         port.PasswordHasher
-	tokens            port.TokenManager
-	sessions          port.SessionStore
-	registrationCodes port.EmailCodeStore
-	resetCodes        port.EmailCodeStore
-	mailer            port.EmailCodeMailer
-	codeKey           []byte
-	resetMailSlots    chan struct{}
+	users          port.UserRepository
+	passwords      port.PasswordHasher
+	tokens         port.TokenManager
+	sessions       port.SessionStore
+	resetCodes     port.EmailCodeStore
+	mailer         port.EmailCodeMailer
+	codeKey        []byte
+	resetMailSlots chan struct{}
 }
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{2,31}$`)
 
-func New(users port.UserRepository, passwords port.PasswordHasher, tokens port.TokenManager, sessions port.SessionStore, registrationCodes, resetCodes port.EmailCodeStore, mailer port.EmailCodeMailer, signingKey string) port.AuthService {
+func New(users port.UserRepository, passwords port.PasswordHasher, tokens port.TokenManager, sessions port.SessionStore, resetCodes port.EmailCodeStore, mailer port.EmailCodeMailer, signingKey string) port.AuthService {
 	return &service{
 		users: users, passwords: passwords, tokens: tokens, sessions: sessions,
-		registrationCodes: registrationCodes, resetCodes: resetCodes, mailer: mailer,
+		resetCodes: resetCodes, mailer: mailer,
 		codeKey: keyedDigest([]byte(signingKey), "depeg-registration-v1"), resetMailSlots: make(chan struct{}, 16),
 	}
 }

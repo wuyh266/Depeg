@@ -41,13 +41,12 @@ type Factory interface {
 	Tokens(settings config.JWT) port.TokenManager
 	Passwords() port.PasswordHasher
 	Sessions(database mysql.Database) port.SessionStore
-	RegistrationCodes(database mysql.Database) port.EmailCodeStore
 	PasswordResetCodes(database mysql.Database) port.EmailCodeStore
 	EmailCodeMailer(settings config.SMTP, logger port.Logger) port.EmailCodeMailer
 	TrendCache(client port.RedisClient) port.TrendCache
 	Leases(client port.RedisClient) port.LeaseStore
 	Pipeline(settings config.Python, logger port.Logger) port.PipelineGateway
-	AuthService(users port.UserRepository, passwords port.PasswordHasher, tokens port.TokenManager, sessions port.SessionStore, registrationCodes, resetCodes port.EmailCodeStore, mailer port.EmailCodeMailer, signingKey string) port.AuthService
+	AuthService(users port.UserRepository, passwords port.PasswordHasher, tokens port.TokenManager, sessions port.SessionStore, resetCodes port.EmailCodeStore, mailer port.EmailCodeMailer, signingKey string) port.AuthService
 	MarketService(repository port.MarketRepository, assets port.AssetCache, logger port.Logger) port.MarketService
 	MonitorService(repository port.MonitorRepository, market port.MarketService) port.MonitorService
 	RiskService(repository port.RiskRepository) port.RiskService
@@ -120,10 +119,6 @@ func (*factory) Sessions(database mysql.Database) port.SessionStore {
 	return mysql.NewSessionStore(database)
 }
 
-func (*factory) RegistrationCodes(database mysql.Database) port.EmailCodeStore {
-	return mysql.NewRegistrationCodes(database)
-}
-
 func (*factory) PasswordResetCodes(database mysql.Database) port.EmailCodeStore {
 	return mysql.NewPasswordResetCodes(database)
 }
@@ -144,8 +139,8 @@ func (*factory) Pipeline(settings config.Python, logger port.Logger) port.Pipeli
 	return python.New(settings, logger)
 }
 
-func (*factory) AuthService(users port.UserRepository, passwords port.PasswordHasher, tokens port.TokenManager, sessions port.SessionStore, registrationCodes, resetCodes port.EmailCodeStore, mailer port.EmailCodeMailer, signingKey string) port.AuthService {
-	return authservice.New(users, passwords, tokens, sessions, registrationCodes, resetCodes, mailer, signingKey)
+func (*factory) AuthService(users port.UserRepository, passwords port.PasswordHasher, tokens port.TokenManager, sessions port.SessionStore, resetCodes port.EmailCodeStore, mailer port.EmailCodeMailer, signingKey string) port.AuthService {
+	return authservice.New(users, passwords, tokens, sessions, resetCodes, mailer, signingKey)
 }
 
 func (*factory) MarketService(repository port.MarketRepository, assetscache port.AssetCache, logger port.Logger) port.MarketService {

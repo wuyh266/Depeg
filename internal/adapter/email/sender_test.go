@@ -163,7 +163,7 @@ func TestSMTPDeliveryTLSAndStartTLS(t *testing.T) {
 			t.Run(mode+mechanism, func(t *testing.T) {
 				settings, trust, received := smtpFixture(t, mode, mechanism, "")
 				s := &sender{settings: settings, tlsConfig: trust}
-				if err := s.SendRegistrationCode(context.Background(), "recipient@example.test", "123456"); err != nil {
+				if err := s.SendPasswordResetCode(context.Background(), "recipient@example.test", "123456"); err != nil {
 					t.Fatal(err)
 				}
 				select {
@@ -173,7 +173,7 @@ func TestSMTPDeliveryTLSAndStartTLS(t *testing.T) {
 						t.Fatal(err)
 					}
 					subject, err := new(mime.WordDecoder).DecodeHeader(parsed.Header.Get("Subject"))
-					if err != nil || subject != "稳定币观察台注册验证码" {
+					if err != nil || subject != "稳定币观察台密码重置验证码" {
 						t.Fatal("invalid subject")
 					}
 					body, err := io.ReadAll(quotedprintable.NewReader(parsed.Body))
@@ -230,7 +230,7 @@ func TestSMTPContextCancelsBlockedGreeting(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	err = s.SendRegistrationCode(ctx, "recipient@example.test", "123456")
+	err = s.SendPasswordResetCode(ctx, "recipient@example.test", "123456")
 	if !errors.Is(err, auth.ErrEmailDeliveryFailed) || time.Since(start) > time.Second {
 		t.Fatal("blocked SMTP ignored context")
 	}
@@ -255,7 +255,7 @@ func TestSMTPRejectsUntrustedCertificate(t *testing.T) {
 	settings, _, received := smtpFixture(t, "tls", "PLAIN", "")
 	log := &mailLog{}
 	s := &sender{settings: settings, logger: log}
-	if err := s.SendRegistrationCode(context.Background(), "recipient@example.test", "123456"); !errors.Is(err, auth.ErrEmailDeliveryFailed) {
+	if err := s.SendPasswordResetCode(context.Background(), "recipient@example.test", "123456"); !errors.Is(err, auth.ErrEmailDeliveryFailed) {
 		t.Fatal("untrusted certificate accepted")
 	}
 	if !strings.Contains(log.fields, "tls_verification_failed") {
@@ -271,7 +271,7 @@ func TestSMTPRejectsUntrustedCertificate(t *testing.T) {
 func TestSMTPAcceptedDataRemainsSuccessfulIfQuitFails(t *testing.T) {
 	settings, trust, received := smtpFixture(t, "tls", "PLAIN", "quit")
 	s := &sender{settings: settings, tlsConfig: trust}
-	if err := s.SendRegistrationCode(context.Background(), "recipient@example.test", "123456"); err != nil {
+	if err := s.SendPasswordResetCode(context.Background(), "recipient@example.test", "123456"); err != nil {
 		t.Fatal("accepted message incorrectly marked failed")
 	}
 	select {

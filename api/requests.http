@@ -2,7 +2,6 @@
 @accessToken = paste-access-token-here
 @refreshToken = paste-refresh-token-here
 @email = your-email@example.com
-@emailCode = 000000
 @resetCode = 000000
 
 ### Liveness
@@ -11,17 +10,11 @@ GET {{baseUrl}}/healthz
 ### Readiness (MySQL required)
 GET {{baseUrl}}/readyz
 
-### Request a registration code. Use an email address you can receive mail at.
-POST {{baseUrl}}/api/v1/auth/register/email-code
-Content-Type: application/json
-
-{"email":"{{email}}"}
-
-### Register your own account. Replace emailCode with the code from your inbox.
+### Register your own account
 POST {{baseUrl}}/api/v1/auth/register
 Content-Type: application/json
 
-{"username":"researcher","password":"choose-your-own-password","email":"{{email}}","email_code":"{{emailCode}}"}
+{"username":"researcher","password":"choose-your-own-password","email":"{{email}}"}
 
 ### Login
 POST {{baseUrl}}/api/v1/auth/login

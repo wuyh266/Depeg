@@ -20,7 +20,6 @@ import (
 )
 
 type Handlers interface {
-	SendRegistrationCode(*gin.Context)
 	Register(*gin.Context)
 	RequestPasswordReset(*gin.Context)
 	ResetPassword(*gin.Context)
@@ -121,10 +120,6 @@ func sendEmailCode(c *gin.Context, send func(context.Context, string, string) er
 		return
 	}
 	c.Status(204)
-}
-
-func (h *handlers) SendRegistrationCode(c *gin.Context) {
-	sendEmailCode(c, h.auth.SendRegistrationCode)
 }
 
 func (h *handlers) RequestPasswordReset(c *gin.Context) {

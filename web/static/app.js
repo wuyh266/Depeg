@@ -78,12 +78,12 @@ async function api(path,options={}) {
 
 function renderAuth(message='',mode='login',success=false) {
   const register=mode==='register',reset=mode==='reset';
-  const emailFields=register||reset?`
-    <label>${reset?'已验证的邮箱':'邮箱'}<input id="email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="${reset?'填写账号已验证的邮箱':'填写可以收信的邮箱'}"></label>
+  const emailFields=(register||reset?`
+    <label>${reset?'已验证的邮箱':'邮箱'}<input id="email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="${reset?'填写账号已验证的邮箱':'填写邮箱地址'}"></label>`:'')+(reset?`
     <div class="auth-code">
       <label>邮箱验证码<input id="email-code" name="email_code" type="text" autocomplete="one-time-code" inputmode="numeric" required pattern="[0-9]{6}" maxlength="6" placeholder="6 位数字"></label>
-      <button class="button" id="send-email-code" type="button">${reset?'发送重置码':'发送验证码'}</button>
-    </div>`:'';
+      <button class="button" id="send-email-code" type="button">发送重置码</button>
+    </div>`:'');
   const passwordFields=`<label>${reset?'新密码':'密码'}<input id="password" name="password" type="password" autocomplete="${register||reset?'new-password':'current-password'}" required maxlength="72" placeholder="8–72 字节"></label>
     ${reset?'<label>确认新密码<input name="password_confirmation" type="password" autocomplete="new-password" required maxlength="72"></label>':''}`;
   const credentials=reset?'':`<label>用户名<input id="username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="${h(usernamePattern)}" placeholder="3–32 位英文、数字或 _ . -"></label>${passwordFields}`;
@@ -95,7 +95,7 @@ function renderAuth(message='',mode='login',success=false) {
         <section class="auth-box">
           <div class="auth-caption">Depeg 账号</div>
           <h1>${reset?'重置密码':register?'创建研究账号':'登录工作台'}</h1>
-          <p>${reset?'通过已验证的邮箱接收验证码，然后设置新密码。':'查看历史行情，保存你的监测规则和检测记录。'}</p>
+          <p>${reset?'通过已验证的邮箱接收验证码，然后设置新密码。':register?'填写用户名、密码和邮箱即可注册。':'查看历史行情，保存你的监测规则和检测记录。'}</p>
           ${reset?'':tabs}
           <form class="auth-form" id="auth-form">
             ${credentials}${emailFields}${reset?passwordFields:''}
@@ -103,7 +103,7 @@ function renderAuth(message='',mode='login',success=false) {
             <button class="button primary" type="submit">${reset?'重置密码':register?'注册并进入工作台':'登录'}</button>
             ${register?'':`<button id="auth-mode-link" class="text-button" type="button">${reset?'返回登录':'忘记密码？'}</button>`}
           </form>
-          <p class="auth-footer">账号用于保存个人监测设置。行情来自项目已采集或导入的数据，观测时间以北京时间展示。</p>
+          <p class="auth-footer">${register?'注册邮箱不进行验证，未验证的邮箱无法用于密码找回。':'账号用于保存个人监测设置。行情来自项目已采集或导入的数据，观测时间以北京时间展示。'}</p>
         </section>
       </main>
       <footer class="auth-bottom">Depeg · 稳定币历史价格与阈值研究</footer>
@@ -131,7 +131,7 @@ function renderAuth(message='',mode='login',success=false) {
     const resendAt=resendByEmail.get(email.value.trim())??0;
     const seconds=Math.max(0,Math.ceil((resendAt-Date.now())/1000));
     send.disabled=sending||submitting||seconds>0;
-    send.textContent=sending?'发送中…':seconds>0?`${seconds} 秒后重发`:reset?'发送重置码':'发送验证码';
+    send.textContent=sending?'发送中…':seconds>0?`${seconds} 秒后重发`:'发送重置码';
     clearTimeout(cooldownTimer);
     if(seconds>0)cooldownTimer=setTimeout(updateSendButton,1000);
   }
@@ -142,11 +142,9 @@ function renderAuth(message='',mode='login',success=false) {
       const recipient=email.value.trim();
       sending=true;email.readOnly=true;updateSendButton();showAuthMessage('');
       try {
-        const path=reset?'/auth/password-reset/email-code':'/auth/register/email-code';
-        await raw(path,{method:'POST',body:{email:recipient}});
+        await raw('/auth/password-reset/email-code',{method:'POST',body:{email:recipient}});
         resendByEmail.set(recipient,Date.now()+60000);
-        if(!reset)emailCode.value='';
-        showAuthMessage(reset?'如果该邮箱已验证，你将收到重置码。验证码 10 分钟内有效。':'验证码已发送，10 分钟内有效。请查看收件箱或垃圾邮件。',true);
+        showAuthMessage('如果该邮箱已验证，你将收到重置码。验证码 10 分钟内有效。',true);
         if(emailCode.isConnected)emailCode.focus();
       } catch(error) {
         if(error.code==='email_code_cooldown')resendByEmail.set(recipient,Date.now()+60000);
@@ -178,7 +176,7 @@ function renderAuth(message='',mode='login',success=false) {
         return;
       }
       if(register){
-        await raw('/auth/register',{method:'POST',body:{username,password,email:email.value.trim(),email_code:emailCode.value}});
+        await raw('/auth/register',{method:'POST',body:{username,password,email:email.value.trim()}});
         registered=true;
       }
       const tokens=await raw('/auth/login',{method:'POST',body:{username,password}});saveTokens(tokens);
@@ -291,7 +289,7 @@ function overviewMetrics(assets) {
 function renderOverview(overview,signal) {
   let assets=overview.assets;
   document.title='市场总览 · Depeg';
-  $('#main').innerHTML=`<div class="page-head"><div><h1>稳定币行情</h1><p>查看历史价格、锚定偏离和个人监测规则。</p></div><div class="head-actions"><button class="button" id="refresh-data">↻ 刷新数据</button></div></div><div class="metrics" id="overview-metrics">${overviewMetrics(assets)}</div><div class="notice market-note"><span class="symbol" aria-hidden="true">ⓘ</span><span>价格为实际入库的最新观测。保存 OKX 分钟行情的锚定价与阈值后，新收盘数据自动检测；历史区间可手动检测。</span></div><section class="panel market-panel"><div class="panel-head"><div><h2>稳定币市场</h2><p>价格、偏离程度与数据覆盖</p></div><div class="market-panel-actions"><span class="small muted" id="market-asset-count">${assets.length} 个资产</span><div class="market-switch" role="tablist" aria-label="市场展示方式"><button id="market-list-tab" class="market-view-tab" role="tab" aria-selected="true" aria-controls="market-list-panel" tabindex="0">资产列表</button><button id="market-trends-tab" class="market-view-tab" role="tab" aria-selected="false" aria-controls="market-trends-panel" tabindex="-1">趋势对比</button></div></div></div><div id="market-list-panel" role="tabpanel" aria-labelledby="market-list-tab"><div class="table-toolbar"><div class="tabs" role="group" aria-label="状态筛选"><button class="tab" data-filter="all">全部资产</button><button class="tab" data-filter="abnormal">价格超阈值</button><button class="tab" data-filter="unknown">待确认锚定价</button><button class="tab" data-filter="configured">已配置</button></div><div class="filters"><input class="search" id="asset-search" aria-label="搜索币种" placeholder="搜索币种名称、代码或 ID" value="${h(state.search)}"><select id="asset-sort" aria-label="排序"><option value="cap">市值优先</option><option value="deviation">偏离程度</option><option value="name">币种名称</option><option value="latest">观测时间</option></select></div></div><div class="table-scroll"><table class="market-table"><thead><tr><th scope="col">#</th><th scope="col">币种 / 资产 ID</th><th>最新记录价</th><th>价格偏离</th><th>记录状态</th><th>市值</th><th>观测时间 · 北京时间</th><th>详情</th></tr></thead><tbody id="asset-rows"></tbody></table></div><div id="asset-empty" hidden></div><div class="table-foot"><span id="asset-count"></span><span>1 bps = 0.01% · 日快照与 OHLC 分开展示</span></div></div><div id="market-trends-panel" role="tabpanel" aria-labelledby="market-trends-tab" hidden></div></section>`;
+  $('#main').innerHTML=`<div class="page-head"><div><h1>稳定币行情</h1><p>查看历史价格、锚定偏离和个人监测规则。</p></div><div class="head-actions"><button class="button" id="refresh-data">↻ 刷新数据</button></div></div><div class="metrics" id="overview-metrics">${overviewMetrics(assets)}</div><div class="notice market-note"><span class="symbol" aria-hidden="true">ⓘ</span><span>价格为实际入库的最新观测。保存自动采集分钟行情的锚定价与阈值后，新收盘数据自动检测；历史区间可手动检测。</span></div><section class="panel market-panel"><div class="panel-head"><div><h2>稳定币市场</h2><p>价格、偏离程度与数据覆盖</p></div><div class="market-panel-actions"><span class="small muted" id="market-asset-count">${assets.length} 个资产</span><div class="market-switch" role="tablist" aria-label="市场展示方式"><button id="market-list-tab" class="market-view-tab" role="tab" aria-selected="true" aria-controls="market-list-panel" tabindex="0">资产列表</button><button id="market-trends-tab" class="market-view-tab" role="tab" aria-selected="false" aria-controls="market-trends-panel" tabindex="-1">趋势对比</button></div></div></div><div id="market-list-panel" role="tabpanel" aria-labelledby="market-list-tab"><div class="table-toolbar"><div class="tabs" role="group" aria-label="状态筛选"><button class="tab" data-filter="all">全部资产</button><button class="tab" data-filter="abnormal">价格超阈值</button><button class="tab" data-filter="unknown">待确认锚定价</button><button class="tab" data-filter="configured">已配置</button></div><div class="filters"><input class="search" id="asset-search" aria-label="搜索币种" placeholder="搜索币种名称、代码或 ID" value="${h(state.search)}"><select id="asset-sort" aria-label="排序"><option value="cap">市值优先</option><option value="deviation">偏离程度</option><option value="name">币种名称</option><option value="latest">观测时间</option></select></div></div><div class="table-scroll"><table class="market-table"><thead><tr><th scope="col">#</th><th scope="col">币种 / 资产 ID</th><th>最新记录价</th><th>价格偏离</th><th>记录状态</th><th>市值</th><th>观测时间 · 北京时间</th><th>详情</th></tr></thead><tbody id="asset-rows"></tbody></table></div><div id="asset-empty" hidden></div><div class="table-foot"><span id="asset-count"></span><span>1 bps = 0.01% · 日快照与 OHLC 分开展示</span></div></div><div id="market-trends-panel" role="tabpanel" aria-labelledby="market-trends-tab" hidden></div></section>`;
   $('#refresh-data').onclick=()=>renderRoute(true);
   $('#asset-sort').value=state.sort;
   $('#asset-search').oninput=e=>{state.search=e.target.value;updateAssetRows(assets);};
@@ -544,11 +542,11 @@ async function renderDetail(a,signal,options={}) {
   const quote=quoteFor(a,stream),dates=options.dates??defaultDates(stream,30),ruleMatches=a.rule&&a.rule.kind===stream.kind&&a.rule.source===stream.source&&a.rule.interval_seconds===stream.interval_seconds;
   const anchor=ruleMatches?a.rule.anchor_price:(stream.kind==='daily'&&a.asset.quote_currency!=='USD'?null:a.asset.anchor_price);
   const warning=ruleMatches?a.rule.warning_bps:50,critical=ruleMatches?a.rule.critical_bps:100;
-  const autoStream=stream.kind==='ohlc'&&stream.source==='ccxt:okx'&&stream.interval_seconds===60;
+  const autoStream=stream.kind==='ohlc'&&['ccxt:okx','ccxt:kraken','ccxt:gateio'].includes(stream.source)&&stream.interval_seconds===60;
   const savedRuleHint=autoStream?'后续入库的收盘行情将按已保存阈值自动检测，也可手动检测历史区间。':'检测使用已保存的阈值；历史记录按观测时间保存。';
   let activeAnchor=anchor,activeWarning=warning,activeCritical=critical,dirty=!ruleMatches,currentRange=null,points=[],loading=true,fetchRevision=0;
   let appliedDates=dates,followDays=options.dates?null:30,mutationPending=false,eventRefresh=async()=>{};
-  $('#main').innerHTML=`<div class="breadcrumb"><a href="#/overview">市场总览</a><span>/</span><span>${h(a.asset.symbol)}</span></div><div class="page-head"><div class="detail-title">${coin(a.asset)}<div><h1>${h(a.asset.symbol)} <span class="small muted">/ ${h(quote)}</span></h1><p class="mono">${h(a.asset.id)}</p></div></div><div class="head-actions"><button class="button" id="export" disabled>↓ 导出 CSV</button></div></div><div class="notice"><span class="symbol" aria-hidden="true">ⓘ</span><span>数据覆盖 <span id="stream-coverage">${h(date(stream.first_at))} 至 ${h(date(stream.last_at))}</span> · ${h(streamLabel(stream))}。${stream.kind==='daily'?'每日价格快照不作为 OHLC 使用。':'曲线展示已存周期的收盘价，横轴按区间开始时间标注。'} 数据缺口不会补零。</span></div><div class="metrics" id="detail-metrics"></div><div class="detail-grid"><section class="panel"><div class="panel-head"><div><h2>历史趋势</h2><p id="point-count">正在读取实际记录…</p></div><select id="stream-select" aria-label="数据来源">${a.streams.map((s,i)=>`<option value="${i}" ${i===selected?'selected':''}>${h(streamLabel(s))}</option>`).join('')}</select></div><div class="chart-controls"><div class="tabs" role="group" aria-label="图表指标"><button class="tab" data-field="price">价格</button><button class="tab" data-field="deviation" ${anchor?'':'disabled'}>偏离</button>${stream.kind==='daily'?'<button class="tab" data-field="market_cap_usd">市值</button><button class="tab" data-field="volume_24h_usd">24h 成交额</button>':''}</div><div class="range-tabs">${(stream.kind==='daily'?[7,30,90,365]:[1,7,30]).map(d=>`<button class="range-button" data-days="${d}">${d===365?'1Y':d+'D'}</button>`).join('')}</div></div><form id="date-form" class="date-form"><label>开始日期 · 北京时间<input type="date" id="from-date" required value="${dates.from}" min="1970-01-01" max="${date(new Date())}"></label><span class="muted small">至</span><label>结束日期 · 北京时间<input type="date" id="to-date" required value="${dates.to}" min="1970-01-01" max="${date(new Date())}"></label><button class="button" type="submit">应用</button></form><p class="form-message panel-body" id="date-error" hidden role="alert"></p><div id="chart" class="chart"><p class="loading-text">正在读取趋势…</p></div><div class="chart-footer"><span><i class="legend-line"></i>实际观测</span><span id="anchor-legend" ${anchor?'':'hidden'}><i class="legend-line anchor"></i>锚定价 / 零偏离</span><span>鼠标悬停或方向键查看 · 北京时间</span></div></section><aside class="panel"><div class="panel-head"><div><h2>我的监测阈值</h2><p>仅对当前账号和所选来源生效</p></div></div><div class="panel-body"><form id="rule-form" class="rule-form"><label>锚定价 · ${h(quote)}<input id="anchor" inputmode="decimal" type="text" required maxlength="39" pattern="(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?" placeholder="请确认币种的锚定价" value="${h(anchor??'')}"></label><div class="row"><label>预警偏离 · %<input id="warning" type="number" min="0.01" max="999.99" step="0.01" required value="${warning/100}"></label><label>严重偏离 · %<input id="critical" type="number" min="0.02" max="1000" step="0.01" required value="${critical/100}"></label></div><p class="hint">以价格高于或低于锚定价的绝对偏离判断。0.5% = 50 bps。达到阈值即命中。</p><p class="form-message" id="rule-message" role="status"></p><button class="button primary" type="submit">保存阈值</button><button class="button" type="button" id="detect" disabled>检测当前区间</button><p class="hint" id="detect-hint">${ruleMatches?savedRuleHint:'请确认锚定价并保存阈值，OKX 分钟行情保存规则后会自动检测。'}</p><div class="rule-meta"><div class="definition"><span>数据来源</span><span>${h(stream.source)}</span></div><div class="definition"><span>记录总数</span><span id="stream-count">${num.format(stream.count)}</span></div><div class="definition"><span>最新观测</span><span id="stream-latest">${h(datetime(stream.latest.observed_at))} 北京时间</span></div><div class="definition"><span>说明</span><span>按账号规则检测 · 论文预测待接入</span></div></div></form></div></aside></div><section class="panel" id="detail-events"><div class="panel-head"><div><h2>阈值命中记录</h2><p>当前账号 · ${h(a.asset.symbol)} · 包括此前阈值版本</p></div></div><div class="events-note">每条记录对应一次超过阈值的观测，连续多条命中不代表多次独立脱锚事件。缺失记录期间的状态未知。</div><div id="events-content"></div></section>`;
+  $('#main').innerHTML=`<div class="breadcrumb"><a href="#/overview">市场总览</a><span>/</span><span>${h(a.asset.symbol)}</span></div><div class="page-head"><div class="detail-title">${coin(a.asset)}<div><h1>${h(a.asset.symbol)} <span class="small muted">/ ${h(quote)}</span></h1><p class="mono">${h(a.asset.id)}</p></div></div><div class="head-actions"><button class="button" id="export" disabled>↓ 导出 CSV</button></div></div><div class="notice"><span class="symbol" aria-hidden="true">ⓘ</span><span>数据覆盖 <span id="stream-coverage">${h(date(stream.first_at))} 至 ${h(date(stream.last_at))}</span> · ${h(streamLabel(stream))}。${stream.kind==='daily'?'每日价格快照不作为 OHLC 使用。':'曲线展示已存周期的收盘价，横轴按区间开始时间标注。'} 数据缺口不会补零。</span></div><div class="metrics" id="detail-metrics"></div><div class="detail-grid"><section class="panel"><div class="panel-head"><div><h2>历史趋势</h2><p id="point-count">正在读取实际记录…</p></div><select id="stream-select" aria-label="数据来源">${a.streams.map((s,i)=>`<option value="${i}" ${i===selected?'selected':''}>${h(streamLabel(s))}</option>`).join('')}</select></div><div class="chart-controls"><div class="tabs" role="group" aria-label="图表指标"><button class="tab" data-field="price">价格</button><button class="tab" data-field="deviation" ${anchor?'':'disabled'}>偏离</button>${stream.kind==='daily'?'<button class="tab" data-field="market_cap_usd">市值</button><button class="tab" data-field="volume_24h_usd">24h 成交额</button>':''}</div><div class="range-tabs">${(stream.kind==='daily'?[7,30,90,365]:[1,7,30]).map(d=>`<button class="range-button" data-days="${d}">${d===365?'1Y':d+'D'}</button>`).join('')}</div></div><form id="date-form" class="date-form"><label>开始日期 · 北京时间<input type="date" id="from-date" required value="${dates.from}" min="1970-01-01" max="${date(new Date())}"></label><span class="muted small">至</span><label>结束日期 · 北京时间<input type="date" id="to-date" required value="${dates.to}" min="1970-01-01" max="${date(new Date())}"></label><button class="button" type="submit">应用</button></form><p class="form-message panel-body" id="date-error" hidden role="alert"></p><div id="chart" class="chart"><p class="loading-text">正在读取趋势…</p></div><div class="chart-footer"><span><i class="legend-line"></i>实际观测</span><span id="anchor-legend" ${anchor?'':'hidden'}><i class="legend-line anchor"></i>锚定价 / 零偏离</span><span>鼠标悬停或方向键查看 · 北京时间</span></div></section><aside class="panel"><div class="panel-head"><div><h2>我的监测阈值</h2><p>仅对当前账号和所选来源生效</p></div></div><div class="panel-body"><form id="rule-form" class="rule-form"><label>锚定价 · ${h(quote)}<input id="anchor" inputmode="decimal" type="text" required maxlength="39" pattern="(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?" placeholder="请确认币种的锚定价" value="${h(anchor??'')}"></label><div class="row"><label>预警偏离 · %<input id="warning" type="number" min="0.01" max="999.99" step="0.01" required value="${warning/100}"></label><label>严重偏离 · %<input id="critical" type="number" min="0.02" max="1000" step="0.01" required value="${critical/100}"></label></div><p class="hint">以价格高于或低于锚定价的绝对偏离判断。0.5% = 50 bps。达到阈值即命中。</p><p class="form-message" id="rule-message" role="status"></p><button class="button primary" type="submit">保存阈值</button><button class="button" type="button" id="detect" disabled>检测当前区间</button><p class="hint" id="detect-hint">${ruleMatches?savedRuleHint:'请确认锚定价并保存阈值，自动采集的分钟行情保存规则后会自动检测。'}</p><div class="rule-meta"><div class="definition"><span>数据来源</span><span>${h(stream.source)}</span></div><div class="definition"><span>记录总数</span><span id="stream-count">${num.format(stream.count)}</span></div><div class="definition"><span>最新观测</span><span id="stream-latest">${h(datetime(stream.latest.observed_at))} 北京时间</span></div><div class="definition"><span>说明</span><span>按账号规则检测 · 论文预测待接入</span></div></div></form></div></aside></div><section class="panel" id="detail-events"><div class="panel-head"><div><h2>阈值命中记录</h2><p>当前账号 · ${h(a.asset.symbol)} · 包括此前阈值版本</p></div></div><div class="events-note">每条记录对应一次超过阈值的观测，连续多条命中不代表多次独立脱锚事件。缺失记录期间的状态未知。</div><div id="events-content"></div></section>`;
   if(!['price','deviation',...(stream.kind==='daily'?['market_cap_usd','volume_24h_usd']:[])].includes(state.chartField)||state.chartField==='deviation'&&!anchor)state.chartField='price';
   function draw() {
     document.querySelectorAll('[data-field]').forEach(n=>n.classList.toggle('active',n.dataset.field===state.chartField));
@@ -639,7 +637,7 @@ async function loadEvents(container,assetID,signal) {
     return api('/monitor/events?'+params,{signal});
   }
   function render() {
-      if(!events.length){container.innerHTML=empty('还没有阈值命中记录','保存 OKX 分钟行情的阈值后，新收盘数据超阈值时会自动记录；也可手动检测历史区间。','<a class="button primary" href="#/overview">去选择币种</a>');return;}
+      if(!events.length){container.innerHTML=empty('还没有阈值命中记录','保存自动采集分钟行情的阈值后，新收盘数据超阈值时会自动记录；也可手动检测历史区间。','<a class="button primary" href="#/overview">去选择币种</a>');return;}
       container.innerHTML=`<div class="table-scroll"><table><thead><tr><th>观测时间 · 北京时间</th><th>资产 / 来源</th><th>观测价 / 锚定价</th><th>偏离</th><th>程度</th><th>阈值版本 / 检测时间</th></tr></thead><tbody>${events.map(event=>`<tr><td class="mono">${h(datetime(event.observed_at))}<span class="secondary">${event.kind==='daily'?'日快照':'收盘价'} · ${h(event.direction==='below'?'低于锚定价':'高于锚定价')}</span></td><td><a href="${assetLink(event.asset_id)}">${h(event.asset_id.replace(/^coingecko\./,''))}</a><span class="secondary">${h(event.source)}</span></td><td class="mono">${h(price(event.price))}<span class="secondary">锚定 ${h(price(event.anchor_price))}</span></td><td class="mono ${event.direction==='below'?'negative':'positive'}">${h(bps(event.deviation_bps))}</td><td>${badge(event.severity)}<span class="secondary">预警 ${event.warning_bps/100}% / 严重 ${event.critical_bps/100}%</span></td><td class="mono"><span title="${h(event.rule_version)}">${h(event.rule_version.slice(0,8))}</span><span class="secondary">${h(datetime(event.detected_at))}</span></td></tr>`).join('')}</tbody></table></div><div class="table-foot"><span>已显示 ${events.length} 条 · 按观测时间倒序</span>${cursor?'<button class="button" data-more>加载更多</button>':'<span>已显示全部记录</span>'}</div>`;
       if(cursor)container.querySelector('[data-more]').onclick=e=>{e.currentTarget.disabled=true;page();};
   }
@@ -717,13 +715,13 @@ function renderGuide() {
         </details>
         <details class="guide-section">
           <summary>阈值记录如何保存？</summary>
-          <p>每个账号可以为一个币种保存一套规则，规则同时绑定数据来源与采样周期。保存后，可手动检测所选历史区间；OKX 采集器入库的新收盘行情也会自动检测。超过阈值的实际观测会写入该账号的记录。</p>
+          <p>每个账号可以为一个币种保存一套规则，规则同时绑定数据来源与采样周期。保存后，可手动检测所选历史区间；采集器入库的新收盘行情也会自动检测。超过阈值的实际观测会写入该账号的记录。</p>
           <p>相同规则重复检测同一条观测时，记录按唯一标识更新。调整规则会生成新版本，旧记录继续保留。连续多条命中可能来自同一次持续偏离。</p>
         </details>
         <details class="guide-section">
           <summary>当前接入了哪些研究功能？</summary>
-          <p>市场总览、币种详情和阈值记录每分钟重新读取项目数据库。保存 OKX 分钟行情的阈值后，后续收盘数据在入库时自动检测。</p>
-          <p>OKX 采集器持续写入多个稳定币现货交易对的已收盘分钟行情；论文模型推理与消息通知仍待接入。</p>
+          <p>市场总览、币种详情和阈值记录每分钟重新读取项目数据库。保存自动采集分钟行情的阈值后，后续收盘数据在入库时自动检测。</p>
+          <p>OKX、Kraken 和 Gate 采集器持续写入稳定币现货交易对的已收盘分钟行情；论文模型推理与消息通知仍待接入。</p>
         </details>
       </div>
       <aside class="guide-steps">

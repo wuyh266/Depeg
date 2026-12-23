@@ -39,10 +39,6 @@ type emailCodes struct {
 	table    string
 }
 
-func NewRegistrationCodes(database Database) port.EmailCodeStore {
-	return &emailCodes{database: database, table: (emailCodeModel{}).TableName()}
-}
-
 func NewPasswordResetCodes(database Database) port.EmailCodeStore {
 	return &emailCodes{database: database, table: (passwordResetCodeModel{}).TableName()}
 }

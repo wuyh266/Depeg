@@ -34,12 +34,10 @@ type EmailCodeStore interface {
 }
 
 type EmailCodeMailer interface {
-	SendRegistrationCode(ctx context.Context, email, code string) error
 	SendPasswordResetCode(ctx context.Context, email, code string) error
 }
 
 type AuthService interface {
-	SendRegistrationCode(ctx context.Context, email, source string) error
 	Register(context.Context, auth.Registration) (auth.User, error)
 	RequestPasswordReset(ctx context.Context, email, source string) error
 	ResetPassword(context.Context, auth.PasswordReset) error

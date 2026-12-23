@@ -37,8 +37,7 @@ type Credentials struct {
 
 type Registration struct {
 	Credentials
-	Email     string `json:"email" binding:"required"`
-	EmailCode string `json:"email_code" binding:"required"`
+	Email string `json:"email" binding:"required"`
 }
 
 type PasswordReset struct {

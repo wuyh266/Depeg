@@ -202,8 +202,7 @@ func TestEmbeddedWebAndSameOriginLogin(t *testing.T) {
 	}
 	status(t, request(t, f.handler, "GET", "/static/README.md", "", nil), 404)
 	email := "same-origin@example.test"
-	code := sendRegistrationCode(t, f, email)
-	body := strings.NewReader(fmt.Sprintf(`{"username":"same-origin","password":"a-strong-password","email":%q,"email_code":%q}`, email, code))
+	body := strings.NewReader(fmt.Sprintf(`{"username":"same-origin","password":"a-strong-password","email":%q}`, email))
 	req := httptest.NewRequest("POST", "http://example.com/api/v1/auth/register", body)
 	req.Header.Set("Origin", "http://example.com")
 	req.Header.Set("Content-Type", "application/json")

@@ -38,10 +38,6 @@ func New(settings config.SMTP, loggers ...port.Logger) port.EmailCodeMailer {
 	return s
 }
 
-func (s *sender) SendRegistrationCode(ctx context.Context, email, code string) error {
-	return s.sendCode(ctx, email, code, "稳定币观察台注册验证码", "注册验证码")
-}
-
 func (s *sender) SendPasswordResetCode(ctx context.Context, email, code string) error {
 	return s.sendCode(ctx, email, code, "稳定币观察台密码重置验证码", "密码重置验证码")
 }

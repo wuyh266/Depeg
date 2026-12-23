@@ -46,17 +46,7 @@ func TestPasswordResetChangesCredentialsAndRevokesSessions(t *testing.T) {
 		t.Fatal(err)
 	}
 	email := "researcher@example.test"
-	db, err := f.database.Session(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Table("auth_registration_codes").Where("email = ?", email).Update("resend_at", time.Now().UTC().Add(-time.Second)).Error; err != nil {
-		t.Fatal(err)
-	}
-	registrationCode := sendRegistrationCode(t, f, email)
-	status(t, request(t, f.handler, http.MethodPost, resetPasswordURL, "", auth.PasswordReset{
-		Email: email, EmailCode: registrationCode, Password: "must-not-be-used",
-	}), http.StatusBadRequest)
+	markVerifiedEmail(t, f, oldCredentials.Username)
 
 	codeRequest := map[string]string{"email": email}
 	status(t, request(t, f.handler, http.MethodPost, requestPasswordResetURL, "", codeRequest), http.StatusNoContent)
@@ -132,6 +122,7 @@ func TestPasswordResetTreatsUnknownAndUnverifiedEmailsAlike(t *testing.T) {
 func TestPasswordResetRollsBackIfRevokingSessionsFails(t *testing.T) {
 	f := setup(t)
 	tokens := login(t, f)
+	markVerifiedEmail(t, f, "researcher")
 	email := "researcher@example.test"
 	status(t, request(t, f.handler, http.MethodPost, requestPasswordResetURL, "", map[string]string{"email": email}), http.StatusNoContent)
 	body := auth.PasswordReset{Email: email, EmailCode: receiveResetCode(t, f, email), Password: "new-correct-password"}

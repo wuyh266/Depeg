@@ -112,56 +112,6 @@
         }
       }
     },
-    "/api/v1/auth/register/email-code": {
-      "post": {
-        "operationId": "sendRegistrationEmailCode",
-        "security": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": ["email"],
-                "properties": {
-                  "email": {
-                    "type": "string",
-                    "format": "email",
-                    "maxLength": 254
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "204": {
-            "description": "Email accepted by the SMTP server. The registration code is valid for 10 minutes."
-          },
-          "400": {
-            "description": "Invalid email address or request body",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
-            }
-          },
-          "429": {
-            "description": "Wait 60 seconds between sends to the same address. A source may send at most 10 codes per 10-minute window.",
-            "headers": {
-              "Retry-After": { "schema": { "type": "integer" } }
-            },
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
-            }
-          },
-          "503": {
-            "description": "email_not_configured: SMTP is not configured; email_delivery_failed: delivery rejected or failed (details in sanitized server logs); unavailable: database/dependency unavailable",
-            "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/auth/register": {
       "post": {
         "operationId": "register",
@@ -188,7 +138,7 @@
             }
           },
           "400": {
-            "description": "Invalid registration data, or incorrect, expired, used or locked verification code",
+            "description": "Invalid registration data",
             "content": {
               "application/json": {
                 "schema": {
@@ -1176,17 +1126,13 @@
           { "$ref": "#/components/schemas/Credentials" },
           {
             "type": "object",
-            "required": ["email", "email_code"],
+            "required": ["email"],
             "properties": {
               "email": {
                 "type": "string",
                 "format": "email",
-                "maxLength": 254
-              },
-              "email_code": {
-                "type": "string",
-                "pattern": "^[0-9]{6}$",
-                "writeOnly": true
+                "maxLength": 254,
+                "description": "Email address stored without verification"
               }
             }
           }

@@ -6,7 +6,7 @@ DG Transformer 已补充离线 JSON 交付校验命令，见 [模型联调说明
 
 当前版本包含由 Go 服务直接提供的网页、Gin + GORM 后端、JWT 登录、MySQL 行情查询，以及按账号保存的监测阈值和历史检测记录。MySQL 连接信息在本地 .env 中配置。启动网站无需 Node.js 或独立前端服务。
 
-已实现配置读取、结构化日志、HTTP 启动与关闭、邮箱验证码注册、用户名密码登录、JWT 验证、MySQL 会话持久化、刷新轮换与登出、稳定币列表、历史趋势查询、CSV 校验与事务导入、显式数据库迁移。
+已实现配置读取、结构化日志、HTTP 启动与关闭、用户名、密码和邮箱注册、用户名密码登录、JWT 验证、MySQL 会话持久化、刷新轮换与登出、稳定币列表、历史趋势查询、CSV 校验与事务导入、显式数据库迁移。
 
 现已增加 CoinGecko ZIP/Parquet/JSONL 导入、可空成交量、日价格快照与 JWT 保护的快照查询。[按此导入已下载的数据集](docs/import-coingecko.md)。已有数据库需要先再次运行 cmd/migrate，应用新增的 000002 迁移。
 
@@ -45,7 +45,7 @@ go run -buildvcs=false ./cmd/migrate
 go run -buildvcs=false ./cmd/api
 ```
 
-启动后在浏览器打开 [稳定币观察台](http://127.0.0.1:8080/)。已有账号可直接登录，新账号需要先配置发信服务。启动窗口需要保持运行；已有旧进程时先按 Ctrl+C，再执行上述迁移及启动命令。可检查 [存活状态](http://127.0.0.1:8080/healthz) 和 [数据库连接状态](http://127.0.0.1:8080/readyz)。没有数据库配置或数据库无法连接时，API 明确退出，不切换到演示数据。
+启动后在浏览器打开 [稳定币观察台](http://127.0.0.1:8080/)。已有账号可直接登录，新账号填写用户名、密码和邮箱即可注册，无需配置发信服务。启动窗口需要保持运行；已有旧进程时先按 Ctrl+C，再执行上述迁移及启动命令。可检查 [存活状态](http://127.0.0.1:8080/healthz) 和 [数据库连接状态](http://127.0.0.1:8080/readyz)。没有数据库配置或数据库无法连接时，API 明确退出，不切换到演示数据。
 
 若列表为空，先导入已有数据包。下面命令只导入 USDT、USDC、DAI 的每日快照，可重复执行：
 
@@ -53,11 +53,11 @@ go run -buildvcs=false ./cmd/api
 go run -buildvcs=false ./cmd/import-coingecko -file .\coingecko_news.zip -kind daily -coin-ids tether,usd-coin,dai
 ```
 
-进入币种详情，确认并保存锚定价（例如美元锚定币以 USD 报价时为 1）和预警阈值。OKX 采集器后续入库的已收盘分钟行情会按保存的规则自动检测；点击“检测当前区间”可回看历史。各币种的锚定价由用户确认，网页每分钟自动刷新行情与检测记录。
+进入币种详情，确认并保存锚定价（例如美元锚定币以 USD 报价时为 1）和预警阈值。行情采集器后续入库的已收盘分钟行情会按保存的规则自动检测；点击“检测当前区间”可回看历史。各币种的锚定价由用户确认，网页每分钟自动刷新行情与检测记录。
 
 API 启动不会自动改表；迁移必须通过 cmd/migrate 单独执行。当前简单迁移执行器只接受本项目中不含存储过程、复杂分隔符的 DDL，并利用 schema_migrations 记录已应用文件。MySQL DDL 有隐式提交行为，迁移失败后应先检查数据库状态，再修复或重新执行。
 
-## 配置注册邮件
+## 配置密码重置邮件
 
 在本地 `.env` 或 Docker 部署使用的 `.env.docker` 填写发信服务提供的 SMTP 地址、账号和授权码，再重新启动 API。
 
@@ -69,17 +69,17 @@ SMTP_FROM=sender@example.com
 SMTP_TLS_MODE=auto
 ```
 
-`SMTP_FROM` 默认使用 `SMTP_USERNAME`。`auto` 会对 465 端口使用隐式 TLS，其他端口使用 STARTTLS；也可明确设置 `tls` 或 `starttls`。常见端口与加密方式冲突时会在启动时给出说明。认证按服务器声明选择 PLAIN 或 LOGIN，凭据必须在 TLS 中发送。直接运行 API 时，可用 `127.0.0.1` 上的无凭据测试收件服务配合 `SMTP_TLS_MODE=none`。Docker 通过 `docker compose --env-file .env.docker up -d --build` 重建服务并运行迁移。未填写 `SMTP_ADDRESS` 时，已有账号可登录，发验证码会明确返回 `email_not_configured`。
+`SMTP_FROM` 默认使用 `SMTP_USERNAME`。`auto` 会对 465 端口使用隐式 TLS，其他端口使用 STARTTLS；也可明确设置 `tls` 或 `starttls`。常见端口与加密方式冲突时会在启动时给出说明。认证按服务器声明选择 PLAIN 或 LOGIN，凭据必须在 TLS 中发送。直接运行 API 时，可用 `127.0.0.1` 上的无凭据测试收件服务配合 `SMTP_TLS_MODE=none`。Docker 通过 `docker compose --env-file .env.docker up -d --build` 重建服务并运行迁移。注册和登录不依赖 SMTP；未填写 `SMTP_ADDRESS` 时，密码重置发码返回 `email_not_configured`。
 
-运行迁移后，在注册页填邮箱并点「发送验证码」。验证码为 6 位数字，10 分钟有效，最多尝试 5 次，同一邮箱每 60 秒可重发。服务器按连接来源限制 10 分钟内发送 10 次，部署在反向代理后时，来自同一个代理地址的请求共享额度。验证成功后，后端在同一个事务里创建账号并让验证码失效。每个邮箱地址可注册一个账号，邮箱域名统一转小写，@ 前的部分保留原大小写。前端随后用用户名和密码登录。
+注册时只需用户名、密码和邮箱。每个邮箱地址可注册一个账号，邮箱域名统一转小写，@ 前的部分保留原大小写。新注册邮箱不作所有权验证，不能用于邮件找回密码。
 
 ### 通过邮箱找回密码
 
 已有部署先运行 `cmd/migrate` 应用 `000007_password_reset.up.sql`，再重启新版 API。Docker 部署沿用上方的重建命令。找回密码使用同一套 SMTP 配置。
 
-在登录页点击「忘记密码？」，填写账号已验证的邮箱并发送重置码。重置码为 6 位数字，10 分钟内有效，最多输错 5 次。同一邮箱每 60 秒可重发。发码接口统一提示符合条件的邮箱会收到邮件，发信由后台处理。注册和密码重置按连接来源共享发送限额。
+在登录页点击「忘记密码？」，填写账号已验证的邮箱并发送重置码。重置码为 6 位数字，10 分钟内有效，最多输错 5 次。同一邮箱每 60 秒可重发。发码接口统一提示符合条件的邮箱会收到邮件，发信由后台处理。密码重置发码按连接来源限制每 10 分钟 10 次。
 
-填写重置码和两次新密码后提交。后端在同一事务里更新密码哈希、作废重置码并撤销账号的旧登录会话。成功后回到登录页，使用用户名和新密码登录。此前未验证邮箱的旧账号无法通过邮件自助重置。
+填写重置码和两次新密码后提交。后端在同一事务里更新密码哈希、作废重置码并撤销账号的旧登录会话。成功后回到登录页，使用用户名和新密码登录。未验证邮箱的账号（包括新注册账号）无法通过邮件自助重置。
 
 ## 现在没有 MySQL 也可以检查
 
@@ -133,7 +133,7 @@ python src/collect_ohlcv.py --once --import-bin $importer --start 2026-11-07T08:
 
 如果已经用 Python 保存了 CSV，Go 可以单独导入：用 `-file 路径 -asset-id ccxt.usdc-usdt -symbol USDC -quote USDT -source ccxt -interval 1m -timezone UTC "-anchor="`。CSV 里的 `exchange=okx` 和 `-source ccxt` 合起来是 `ccxt:okx`，跟论文历史的 `paper-csv:okx` 分开。显式的 `-anchor=` 让新资产的锚定价留空；已有资产的配置不会被改写，报价冲突会拒绝整批。工具只需要数据库配置，不需要网站的 JWT 密钥。
 
-确认单次写入正常后，连续采集可用 `--loop --import-bin $importer`，默认跟踪七个稳定币交易对。目标库没有对应行情时，从启动前约 10 分钟开始；可用 `--bootstrap-from` 指定 UTC 起点，或用 `--symbols` 指定交易对。写库或自动检测失败的 CSV 留在 Python 仓库的 `data/collector-pending/`，再次运行会先重试。
+确认单次写入正常后，连续采集可用 `--loop --import-bin $importer`，默认跟踪全部 11 个现货交易对。目标库没有对应行情时，从启动前约 10 分钟开始；可用 `--bootstrap-from` 指定 UTC 起点，或用 `--symbols` 指定交易对。写库或自动检测失败的 CSV 留在 Python 仓库的 `data/collector-pending/`，再次运行会先重试。
 
 ## 已实现接口
 
@@ -141,8 +141,7 @@ python src/collect_ohlcv.py --once --import-bin $importer --start 2026-11-07T08:
 | --- | --- | --- |
 | GET | /healthz | 进程存活 |
 | GET | /readyz | MySQL 连通性 |
-| POST | /api/v1/auth/register/email-code | 发送注册邮箱验证码 |
-| POST | /api/v1/auth/register | 核对验证码并注册，用户名规范为小写 |
+| POST | /api/v1/auth/register | 填写用户名、密码和邮箱注册，用户名规范为小写 |
 | POST | /api/v1/auth/password-reset/email-code | 为符合条件的已验证邮箱申请重置码 |
 | POST | /api/v1/auth/password-reset | 核对重置码并更新密码、撤销旧会话 |
 | POST | /api/v1/auth/login | 登录，返回 access/refresh token |
@@ -166,6 +165,6 @@ python src/collect_ohlcv.py --once --import-bin $importer --start 2026-11-07T08:
 
 密码使用 bcrypt，明文不入库、不返回。JWT 固定使用 HS256，验证签名、有效期、签发者、受众、令牌用途和会话；签名密钥至少 32 字节。刷新令牌在 MySQL 中只保存摘要，刷新通过事务保证单次使用。刷新后旧 access/refresh 均失效，登出也会使当前两种令牌失效。数据库不可用时拒绝授权。
 
-Docker 部署使用 Redis 缓存资产列表，并通过采集器持续补充 OKX 分钟行情。默认采集 USDC/USDT、USDT/USD、PYUSD/USDT、RLUSD/USDT、USD1/USDT、USDG/USDT、USDS/USDT。复制本项目的 Depeg 与 Depeg-future 两个同级仓库后，按照 Docker 启动说明运行，采集器会自动创建及更新这些行情资产。自动检测按用户保存的规则执行，历史检测仍可手动发起。
+Docker 部署使用 Redis 缓存资产列表，并通过采集器持续补充多个交易所的分钟行情。默认采集 OKX 的 USDC/USDT、USDT/USD、PYUSD/USDT、RLUSD/USDT、USD1/USDT、USDG/USDT、USDS/USDT，Kraken 的 DAI/USD、EURC/EUR，以及 Gate 的 USDY/USDT、USTC/USDT。复制本项目的 Depeg 与 Depeg-future 两个同级仓库后，按照 Docker 启动说明运行，采集器会自动创建及更新这些行情资产。自动检测按用户保存的规则执行，历史检测仍可手动发起。
 
 配置优先级：进程环境变量 > .env > 可选 configs/config.yaml > 非敏感默认值。环境覆盖值不会写回 .env，也不修改进程全局环境。支持 ENV_FILE、CONFIG_FILE 指定其他路径。

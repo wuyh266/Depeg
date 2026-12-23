@@ -75,7 +75,7 @@ func setup(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { _ = database.Close() })
 	repository := mysql.NewMarketRepository(database)
-	mailer := &registrationMailbox{codes: make(map[string]string), resets: make(chan resetEmail, 1)}
+	mailer := &registrationMailbox{resets: make(chan resetEmail, 1)}
 	authentication := testAuth(database, settings, mailer)
 	markets := marketservice.New(repository, nil, nil)
 	handlers := handler.New(authentication, markets, riskservice.New(mysql.NewRiskRepository(database)), monitorservice.New(mysql.NewMonitorRepository(database), markets), database, logger)
@@ -85,7 +85,7 @@ func setup(t *testing.T) *fixture {
 
 func testAuth(database mysql.Database, settings config.Settings, mailer port.EmailCodeMailer) port.AuthService {
 	return authservice.New(mysql.NewUserRepository(database), password.New(), jwtadapter.New(settings.JWT), mysql.NewSessionStore(database),
-		mysql.NewRegistrationCodes(database), mysql.NewPasswordResetCodes(database), mailer, settings.JWT.SigningKey)
+		mysql.NewPasswordResetCodes(database), mailer, settings.JWT.SigningKey)
 }
 func request(t *testing.T, router http.Handler, method, path, token string, body any) *httptest.ResponseRecorder {
 	t.Helper()
@@ -147,7 +147,7 @@ func TestBackendAuthenticationAndHistoricalTrends(t *testing.T) {
 		t.Fatal("registration leaked password fields")
 	}
 	email := strings.ToLower(credentials["username"]) + "@example.test"
-	status(t, request(t, f.handler, "POST", "/api/v1/auth/register", "", registrationBody(credentials, email, f.mailer.codes[email])), 409)
+	status(t, request(t, f.handler, "POST", "/api/v1/auth/register", "", registrationBody(credentials, email)), 409)
 	status(t, request(t, f.handler, "POST", "/api/v1/auth/login", "", map[string]string{"username": "researcher", "password": "wrong-password"}), 401)
 	r := request(t, f.handler, "POST", "/api/v1/auth/login", "", credentials)
 	status(t, r, 200)
