@@ -333,8 +333,8 @@ tbody tr:hover { background: #f8fbf5; }
   .avatar { width: 25px; height: 25px; }
   .site-nav { order: 3; justify-content: space-between; width: 100%; gap: 24px; margin-top: 12px; }
   .nav-link { min-height: 43px; padding: 5px 0 11px; font-size: 13px; }
-  .topbar { height: 38px; padding: 0 16px; font-size: 11px; }
-  .source-label { font-size: 10px; }
+  .topbar { min-height: 38px; height: auto; padding: 6px 16px; font-size: 11px; }
+  .source-label { font-size: 10px; flex-wrap: wrap; justify-content: flex-end; white-space: normal; gap: 4px; }
   #main { padding: 15px 16px 35px; }
   h1 { font-size: 23px; }
   .page-head { align-items: flex-start; gap: 12px; margin-bottom: 21px; }

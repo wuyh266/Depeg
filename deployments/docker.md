@@ -1,10 +1,10 @@
 # Docker 启动稳定币观察台
 
-准备能运行 Linux 容器的 Docker 和 Docker Compose 2.17 或更新版本。默认构建会从 GitHub 获取 Compose 中指定版本的 `Depeg-future` 行情采集器。要使用本地检出的版本，可以在 `.env.docker` 中填写 `DEPEG_PYTHON_DIR`。
+准备能运行 Linux 容器的 Docker 和 Docker Compose 2.17 或更新版本。默认从同级 `../Depeg-future` 目录构建行情采集器。若两仓库位于其他位置，在 `.env.docker` 中填写兼容的 `DEPEG_PYTHON_DIR`。
 
 ## 首次配置
 
-在 `depeg-platform` 目录运行以下命令。
+Windows 首次双击 `Start-Depeg.cmd` 时会自动生成缺失的 `.env.docker` 及独立随机凭据。自动采集无需配置交易所密钥。其他系统或需要手动部署时，可在 `Depeg` 目录运行以下命令。
 
 ```powershell
 Copy-Item docker.env.example .env.docker
@@ -31,9 +31,9 @@ try {
 
 ## 启动与查看
 
-首次配置好 `.env.docker` 后，在 Windows 上双击项目根目录的 `Start-Depeg.cmd`。脚本会在需要时启动 Docker Desktop，构建并启动网页和行情采集器，等网页就绪后按实际端口打开默认浏览器。启动遇到错误时，窗口会保留报错。
+在 Windows 上双击项目根目录的 `Start-Depeg.cmd`。脚本会为首次运行生成本地配置，在需要时启动 Docker Desktop，构建并启动网页和行情采集器，等网页就绪后按实际端口打开默认浏览器。已有配置会继续使用。启动遇到错误时，窗口会保留报错。
 
-也可以在项目根目录运行以下 Compose 命令。沿用旧 `.env.docker` 配置且同级目录没有 `Depeg-future` 时，清空旧的 `DEPEG_PYTHON_DIR`，即可使用 GitHub 上的指定版本。
+也可以在项目根目录运行以下 Compose 命令。请确保相邻的 `Depeg-future` 仓库已更新到支持多币种采集的版本。
 
 ```powershell
 docker compose --env-file .env.docker up -d --build
@@ -42,9 +42,9 @@ docker compose --env-file .env.docker ps -a
 
 打开 [稳定币观察台](http://127.0.0.1:8080/)。`migrate` 等 MySQL 就绪后执行数据库迁移，成功时显示 `Exited (0)`。Go 网页和 Python 采集器随后启动。Go 使用 Redis 缓存币种列表，用户账号和登录会话继续保存在 MySQL。
 
-Python 运行 `collect_ohlcv.py`，持续采集 OKX 的 USDC/USDT 已收盘分钟 K 线，并调用镜像内的 Go 导入工具写入同一数据库。空库默认从采集器启动前约 10 分钟开始。如果需要指定首次起点，请在启动前设置 `COLLECTOR_BOOTSTRAP_FROM`，填写对齐整分钟的 UTC 时间。已有记录时，采集器根据库里的最新开盘时间继续。
+Python 运行 `collect_ohlcv.py`，持续采集 OKX 的 USDC/USDT、USDT/USD、PYUSD/USDT、RLUSD/USDT、USD1/USDT、USDG/USDT、USDS/USDT 已收盘分钟 K 线，并调用镜像内的 Go 导入工具写入同一数据库。用 `COLLECTOR_SYMBOLS` 可指定逗号分隔的现货交易对。每个新资产默认从启动前约 10 分钟开始；`COLLECTOR_BOOTSTRAP_FROM` 可指定 UTC 起点。每个资产根据自身最新开盘时间继续。
 
-打开或刷新市场总览会读取最新已入库的行情，资产列表中可查看 `ccxt.usdc-usdt` 的价格和观测时间。交易所给出新收盘记录并成功入库后，刷新即可看到更新。
+市场总览每分钟自动读取已入库行情。用户保存的 OKX 分钟行情阈值会在新收盘记录入库后自动检测，并在阈值记录中展示命中结果。
 
 ```powershell
 docker compose --env-file .env.docker logs --tail 50 migrate api collector

@@ -21,6 +21,9 @@ func Handler() http.Handler {
 		case "/static/charts.js":
 			name = "static/charts.js"
 			contentType = "text/javascript; charset=utf-8"
+		case "/static/time.js":
+			name = "static/time.js"
+			contentType = "text/javascript; charset=utf-8"
 		case "/static/app.css":
 			name = "static/app.css"
 			contentType = "text/css; charset=utf-8"

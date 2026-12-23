@@ -26,6 +26,7 @@ func main() {
 }
 func run(ctx context.Context, factory bootstrap.Factory) error {
 	validateOnly := flag.Bool("validate-only", false, "validate CSV without a database connection")
+	autoDetect := flag.Bool("auto-detect", false, "evaluate imported closed candles against saved account thresholds")
 	latestOpenTime := flag.Bool("latest-open-time", false, "print the latest stored UTC open time for the specified asset, full source and interval")
 	path := flag.String("file", "", "OHLCV CSV path")
 	id := flag.String("asset-id", "", "stable asset identifier, e.g. usdc-ethereum")
@@ -40,6 +41,9 @@ func run(ctx context.Context, factory bootstrap.Factory) error {
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments")
+	}
+	if *autoDetect && (*latestOpenTime || *validateOnly) {
+		return fmt.Errorf("-auto-detect requires an actual CSV import")
 	}
 	interval, err := time.ParseDuration(*intervalText)
 	if err != nil || !importcsv.SupportedInterval(interval) {
@@ -78,7 +82,8 @@ func run(ctx context.Context, factory bootstrap.Factory) error {
 	if err != nil {
 		return err
 	}
-	database, err := factory.MySQL(mysqlSettings, factory.Logger(logSettings))
+	logger := factory.Logger(logSettings)
+	database, err := factory.MySQL(mysqlSettings, logger)
 	if err != nil {
 		return err
 	}
@@ -104,6 +109,15 @@ func run(ctx context.Context, factory bootstrap.Factory) error {
 			return fmt.Errorf("import conflict for %s; verify the existing asset's quote currency: %w", asset.ID, err)
 		}
 		return fmt.Errorf("import %s: %w", asset.ID, err)
+	}
+	if *autoDetect {
+		monitors := factory.MonitorService(factory.MonitorRepository(database),
+			factory.MarketService(factory.MarketRepository(database), nil, logger))
+		inserted, err := monitors.DetectImportedCandles(ctx, asset.ID, candles)
+		if err != nil {
+			return fmt.Errorf("automatic threshold detection for %s: %w", asset.ID, err)
+		}
+		fmt.Printf("Automatic threshold detection for %s: %d new events\n", asset.ID, inserted)
 	}
 	fmt.Printf("Processed %d historical candles for %s; duplicate source/time records were updated\n", len(candles), asset.ID)
 	return nil

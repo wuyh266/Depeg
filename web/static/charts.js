@@ -1,3 +1,5 @@
+import {beijingISO, beijingDateTime} from './time.js';
+
 const NS = 'http://www.w3.org/2000/svg';
 const observers = new WeakMap();
 const number = new Intl.NumberFormat('en-US', {maximumFractionDigits:6});
@@ -8,6 +10,16 @@ const el = (tag, attrs = {}, text) => {
   if (text !== undefined) n.textContent = text;
   return n;
 };
+
+// SVG may be centered within its CSS viewport by preserveAspectRatio.
+export function svgPointerX(svg, event) {
+  const transform = svg.getScreenCTM();
+  if (!transform) return NaN;
+  const point = svg.createSVGPoint();
+  point.x = event.clientX;
+  point.y = event.clientY;
+  return point.matrixTransform(transform.inverse()).x;
+}
 
 // Keep local extrema when reducing SVG work. Full records remain available for export.
 export function sampleExtrema(points, budget = 700) {
@@ -50,7 +62,7 @@ export function renderChart(container, records, {field='price', anchor=null, war
   const span=ymax-ymin||Math.max(Math.abs(ymin)*.002,.0001);ymin-=span*.16;ymax+=span*.16;
   const tmin=all[0].t,tmax=all.at(-1).t,x=t=>pad.l+(t-tmin)/(tmax-tmin||1)*plotW,y=v=>pad.t+(ymax-v)/(ymax-ymin)*plotH;
   const svg=el('svg',{viewBox:`0 0 ${width} ${height}`,role:'img','aria-label':`${deviation?'价格偏离':field==='market_cap_usd'?'市值':field==='volume_24h_usd'?'24 小时成交额':'价格'}历史走势，${valid.length} 条有效记录`,tabindex:'0'});
-  svg.append(el('title',{},'使用左右方向键逐条查看数据，时间使用 UTC。缺失数据处断开曲线。'));
+  svg.append(el('title',{},'使用左右方向键逐条查看数据，时间使用北京时间。缺失数据处断开曲线。'));
   for(let i=0;i<=4;i++) {
     const v=ymin+(ymax-ymin)*i/4,py=y(v);
     svg.append(el('line',{x1:pad.l,x2:width-pad.r,y1:py,y2:py,stroke:'#e5e9ed','stroke-dasharray':'3 5'}));
@@ -58,7 +70,7 @@ export function renderChart(container, records, {field='price', anchor=null, war
     svg.append(el('text',{x:pad.l-12,y:py+4,'text-anchor':'end'},label));
   }
   for(let i=0;i<=4;i++) {
-    const t=tmin+(tmax-tmin)*i/4,date=new Date(t),short=tmax-tmin<2*86400000?date.toISOString().slice(11,16):date.toISOString().slice(5,10);
+    const t=tmin+(tmax-tmin)*i/4,iso=beijingISO(t),short=tmax-tmin<2*86400000?iso.slice(11,16):iso.slice(5,10);
     svg.append(el('text',{x:pad.l+i/4*plotW,y:height-12,'text-anchor':'middle'},short));
   }
   svg.append(el('text',{x:pad.l,y:15},deviation?'偏离 / bps':quote));
@@ -77,7 +89,7 @@ export function renderChart(container, records, {field='price', anchor=null, war
   const cross=el('line',{x1:0,x2:0,y1:pad.t,y2:height-pad.b,stroke:'#8a969f','stroke-dasharray':'4 4',visibility:'hidden'});
   const dot=el('circle',{cx:0,cy:0,r:4,fill:'#4b8f29',stroke:'#ffffff','stroke-width':2,visibility:'hidden'});
   const tooltip=el('g',{visibility:'hidden'}),box=el('rect',{width:236,height:51,rx:6,class:'chart-tooltip'}),dateText=el('text',{x:10,y:18}),valueText=el('text',{x:10,y:37});tooltip.append(box,dateText,valueText);
-  const overlay=el('rect',{x:pad.l,y:pad.t,width:plotW,height:plotH,fill:'transparent'});
+  const overlay=el('rect',{x:pad.l-6,y:pad.t,width:plotW+12,height:plotH,fill:'transparent','data-chart-overlay':''});
   svg.append(cross,dot,tooltip,overlay);container.append(svg);
   let focused=valid.length-1;
   function show(index) {
@@ -85,14 +97,18 @@ export function renderChart(container, records, {field='price', anchor=null, war
     cross.setAttribute('x1',px);cross.setAttribute('x2',px);cross.setAttribute('visibility','visible');
     dot.setAttribute('cx',px);dot.setAttribute('cy',py);dot.setAttribute('visibility','visible');
     tooltip.setAttribute('transform',`translate(${Math.max(pad.l,Math.min(px-118,width-pad.r-236))},${pad.t+5})`);tooltip.setAttribute('visibility','visible');
-    dateText.textContent=`${new Date(p.t).toISOString().slice(0,16).replace('T',' ')} UTC`;
+    dateText.textContent=`${beijingDateTime(p.t)} 北京时间`;
     valueText.textContent=`${display(p.y)} ${deviation?'bps':quote}`;
   }
-  overlay.addEventListener('pointermove',event=>{
-    const rect=svg.getBoundingClientRect(),px=(event.clientX-rect.left)/rect.width*width,target=tmin+(px-pad.l)/plotW*(tmax-tmin);
+  function pointer(event) {
+    const px=svgPointerX(svg,event);
+    if(!Number.isFinite(px))return;
+    const target=tmin+Math.max(0,Math.min(1,(px-pad.l)/plotW))*(tmax-tmin);
     let lo=0,hi=valid.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(valid[mid].t<target)lo=mid+1;else hi=mid;}
     if(lo>0&&Math.abs(valid[lo-1].t-target)<Math.abs(valid[lo].t-target))lo--;show(lo);
-  });
+  }
+  overlay.addEventListener('pointermove',pointer);
+  overlay.addEventListener('pointerdown',pointer);
   overlay.addEventListener('pointerleave',()=>{for(const n of[cross,dot,tooltip])n.setAttribute('visibility','hidden');});
   svg.addEventListener('focus',()=>show(focused));
   svg.addEventListener('keydown',event=>{if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();show(focused+(event.key==='ArrowLeft'?-1:1));}});
@@ -158,7 +174,7 @@ export function renderComparisonChart(container, series, {mode = 'price', quote 
   const x = t => pad.l + (t - tmin) / (tmax - tmin || 1) * plotW;
   const y = value => pad.t + (ymax - value) / (ymax - ymin) * plotH;
   const svg = el('svg', {viewBox: `0 0 ${width} ${height}`, role: 'img', tabindex: '0', 'aria-label': `${validSeries.map(s => s.label).join('、')}历史${mode === 'change' ? '区间涨跌幅' : '价格'}趋势对比`});
-  svg.append(el('title', {}, '横轴为 UTC 时间。悬停或使用左右方向键查看同一时刻的各资产读数；缺失记录不插值。'));
+  svg.append(el('title', {}, '横轴为北京时间。悬停或使用左右方向键查看同一时刻的各资产读数；缺失记录不插值。'));
   for (let i = 0; i <= 4; i++) {
     const value = ymin + (ymax - ymin) * i / 4, py = y(value);
     svg.append(el('line', {x1: pad.l, x2: width - pad.r, y1: py, y2: py, stroke: '#e5e9ed', 'stroke-dasharray': '3 5'}));
@@ -167,12 +183,12 @@ export function renderComparisonChart(container, series, {mode = 'price', quote 
   const ticks = width < 480 ? 2 : 4;
   for (let i = 0; i <= ticks; i++) {
     const t = tmin + (tmax - tmin) * i / ticks;
-    const iso = new Date(t).toISOString();
+    const iso = beijingISO(t);
     const label = tmax - tmin > 365 * 86400000 ? iso.slice(0, 7) : tmax - tmin < 2 * 86400000 ? iso.slice(11, 16) : iso.slice(5, 10);
     svg.append(el('text', {x: pad.l + i / ticks * plotW, y: height - 17, 'text-anchor': 'middle'}, label));
   }
   svg.append(el('text', {x: pad.l, y: 16}, mode === 'change' ? '区间涨跌幅 / %' : `价格 / ${quote}`));
-  svg.append(el('text', {x: width - pad.r, y: 16, 'text-anchor': 'end'}, 'UTC'));
+  svg.append(el('text', {x: width - pad.r, y: 16, 'text-anchor': 'end'}, '北京时间'));
   const reference = mode === 'change' ? 0 : quote === 'USD' && ymin <= 1 && ymax >= 1 ? 1 : null;
   if (reference !== null) svg.append(el('line', {x1: pad.l, x2: width - pad.r, y1: y(reference), y2: y(reference), stroke: '#8d98a2', 'stroke-dasharray': '6 6'}));
   for (const s of validSeries) {
@@ -198,7 +214,7 @@ export function renderComparisonChart(container, series, {mode = 'price', quote 
     const value = el('text', {x: boxW - 12, y: 47 + i * 24, 'text-anchor': 'end'});
     tooltip.append(label, value); return value;
   });
-  const overlay = el('rect', {x: pad.l, y: pad.t, width: plotW, height: plotH, fill: 'transparent', 'data-comparison-overlay': ''});
+  const overlay = el('rect', {x: pad.l - 6, y: pad.t, width: plotW + 12, height: plotH, fill: 'transparent', 'data-comparison-overlay': ''});
   svg.append(cross, ...dots, tooltip, overlay); container.append(svg);
   let focused = timestamps.length - 1;
   function show(index) {
@@ -207,7 +223,7 @@ export function renderComparisonChart(container, series, {mode = 'price', quote 
     cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
     tooltip.setAttribute('transform', `translate(${Math.max(5, Math.min(px + 12, width - boxW - 5))},${pad.t + 8})`);
     tooltip.setAttribute('visibility', 'visible');
-    heading.textContent = new Date(t).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+    heading.textContent = beijingDateTime(t) + ' 北京时间';
     validSeries.forEach((s, i) => {
       const p = lookups[i].get(t);
       rows[i].textContent = p ? display(p.y) + (mode === 'change' ? '%' : ` ${quote}`) : '—';
@@ -216,8 +232,9 @@ export function renderComparisonChart(container, series, {mode = 'price', quote 
     });
   }
   function pointer(event) {
-    const rect = svg.getBoundingClientRect(), px = (event.clientX - rect.left) / rect.width * width;
-    const target = tmin + (px - pad.l) / plotW * (tmax - tmin);
+    const px = svgPointerX(svg, event);
+    if (!Number.isFinite(px)) return;
+    const target = tmin + Math.max(0, Math.min(1, (px - pad.l) / plotW)) * (tmax - tmin);
     let lo = 0, hi = timestamps.length - 1;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (timestamps[mid] < target) lo = mid + 1; else hi = mid; }
     if (lo > 0 && Math.abs(timestamps[lo - 1] - target) < Math.abs(timestamps[lo] - target)) lo--;

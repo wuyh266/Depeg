@@ -42,6 +42,69 @@ func TestMonitorAtomicWritesAndRuleVersion(t *testing.T) {
 	verifyMonitorContract(t, raw, db)
 }
 
+func TestAutomaticDetectionUsesSavedRulesAndNewObservations(t *testing.T) {
+	raw, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "auto-monitor.sqlite")), &gorm.Config{Logger: gormlog.Default.LogMode(gormlog.Silent)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := raw.AutoMigrate(SchemaModels()...); err != nil {
+		t.Fatal(err)
+	}
+	db, err := FromGORM(raw, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	for _, user := range []userModel{
+		{ID: "watch-a", Username: "watch-a", PasswordHash: "test-only"},
+		{ID: "watch-b", Username: "watch-b", PasswordHash: "test-only"},
+		{ID: "watch-disabled", Username: "watch-disabled", PasswordHash: "test-only", Disabled: true},
+	} {
+		if err := raw.Create(&user).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	assetID := "ccxt.pyusd-usdt"
+	if err := raw.Create(&assetModel{ID: assetID, Symbol: "PYUSD", QuoteCurrency: "USDT"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	repo := NewMonitorRepository(db)
+	saved := time.Now().UTC().Truncate(time.Minute).Add(-5 * time.Minute)
+	for _, rule := range []monitor.Rule{
+		{UserID: "watch-a", AssetID: assetID, Kind: "ohlc", Source: "ccxt:okx", IntervalSeconds: 60, AnchorPrice: "1", WarningBPS: 50, CriticalBPS: 100, Version: "rule-a", UpdatedAt: saved},
+		{UserID: "watch-b", AssetID: assetID, Kind: "ohlc", Source: "ccxt:okx", IntervalSeconds: 60, AnchorPrice: "1", WarningBPS: 200, CriticalBPS: 300, Version: "rule-b", UpdatedAt: saved},
+		{UserID: "watch-disabled", AssetID: assetID, Kind: "ohlc", Source: "ccxt:okx", IntervalSeconds: 60, AnchorPrice: "1", WarningBPS: 50, CriticalBPS: 100, Version: "rule-c", UpdatedAt: saved},
+	} {
+		if err := repo.SaveRule(ctx, rule); err != nil {
+			t.Fatal(err)
+		}
+	}
+	candles := []market.Candle{
+		{AssetID: assetID, Source: "ccxt:okx", Time: saved.Add(-2 * time.Minute), Interval: time.Minute, Close: "0.99"},
+		{AssetID: assetID, Source: "ccxt:okx", Time: saved, Interval: time.Minute, Close: "0.99"},
+		{AssetID: assetID, Source: "other", Time: saved, Interval: time.Minute, Close: "0.98"},
+		{AssetID: assetID, Source: "ccxt:okx", Time: saved.Add(time.Minute), Interval: time.Minute, Close: "1"},
+	}
+	service := monitorservice.New(repo, nil)
+	if inserted, err := service.DetectImportedCandles(ctx, assetID, candles); err != nil || inserted != 1 {
+		t.Fatalf("automatic events: %d %v", inserted, err)
+	}
+	if inserted, err := service.DetectImportedCandles(ctx, assetID, candles); err != nil || inserted != 0 {
+		t.Fatalf("retry created duplicate events: %d %v", inserted, err)
+	}
+	page, err := repo.Events(ctx, monitor.EventQuery{UserID: "watch-a", AssetID: assetID, Limit: 50})
+	if err != nil || len(page.Events) != 1 || page.Events[0].Severity != "critical" || !page.Events[0].Time.Equal(saved) {
+		t.Fatalf("unexpected automatic event: %+v %v", page.Events, err)
+	}
+	for _, user := range []string{"watch-b", "watch-disabled"} {
+		page, err := repo.Events(ctx, monitor.EventQuery{UserID: user, AssetID: assetID, Limit: 50})
+		if err != nil || len(page.Events) != 0 {
+			t.Fatalf("unexpected event for %s: %+v %v", user, page.Events, err)
+		}
+	}
+}
+
 func verifyMonitorContract(t *testing.T, raw *gorm.DB, db Database) {
 	t.Helper()
 	ctx := context.Background()

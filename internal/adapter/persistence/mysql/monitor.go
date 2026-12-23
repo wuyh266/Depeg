@@ -98,6 +98,26 @@ func (r *monitorRepository) Rules(ctx context.Context, user string) ([]monitor.R
 	return result, nil
 }
 
+func (r *monitorRepository) CandleRules(ctx context.Context, assetID string) ([]monitor.Rule, error) {
+	db, err := r.database.Session(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var rows []monitorRuleModel
+	if err := db.Model(&monitorRuleModel{}).
+		Select("monitor_rules.*").
+		Joins("JOIN users ON users.id = monitor_rules.user_id").
+		Where("monitor_rules.asset_id = ? AND monitor_rules.kind = ? AND users.disabled = ?", assetID, "ohlc", false).
+		Order("monitor_rules.user_id").Find(&rows).Error; err != nil {
+		return nil, translate(err)
+	}
+	result := make([]monitor.Rule, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, monitor.Rule(row))
+	}
+	return result, nil
+}
+
 func (r *monitorRepository) SaveRule(ctx context.Context, rule monitor.Rule) error {
 	db, err := r.database.Session(ctx)
 	if err != nil {

@@ -78,11 +78,12 @@ services:
       context: .
       target: collector
       additional_contexts:
-        collector_src: "${DEPEG_PYTHON_DIR:-https://github.com/wuyh266/Depeg-future.git#3d22711531e50e3752a2e37a706ea78c9d240cbe}"
+        collector_src: "${DEPEG_PYTHON_DIR:-../Depeg-future}"
     environment:
       <<: *database-env
       COLLECTOR_BOOTSTRAP_FROM: ${COLLECTOR_BOOTSTRAP_FROM:-}
       COLLECTOR_PROXY: ${COLLECTOR_PROXY:-}
+      COLLECTOR_SYMBOLS: ${COLLECTOR_SYMBOLS:-}
     command:
       - /bin/sh
       - -ec
@@ -92,6 +93,9 @@ services:
           --pending-dir /var/lib/depeg/collector-pending --bootstrap-from "$$start"
         if [ -n "$$COLLECTOR_PROXY" ]; then
           set -- "$$@" --proxy "$$COLLECTOR_PROXY"
+        fi
+        if [ -n "$$COLLECTOR_SYMBOLS" ]; then
+          set -- "$$@" --symbols "$$COLLECTOR_SYMBOLS"
         fi
         exec python -m src.collect_ohlcv "$$@"
     volumes:

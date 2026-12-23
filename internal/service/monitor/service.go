@@ -58,6 +58,90 @@ func sameStream(r entity.Rule, s entity.Stream) bool {
 	return r.Kind == s.Kind && r.Source == s.Source && r.IntervalSeconds == s.IntervalSeconds
 }
 
+func candlePoint(candle market.Candle) entity.Point {
+	observed := candle.Time.Add(candle.Interval)
+	if candle.SourceTime != nil {
+		observed = *candle.SourceTime
+	}
+	return entity.Point{Time: candle.Time, ObservedAt: observed, Price: candle.Close}
+}
+
+func thresholdEvent(rule entity.Rule, point entity.Point, detectedAt time.Time) (*entity.Event, error) {
+	if point.ObservedAt.After(detectedAt) {
+		return nil, domain.ErrInvalid
+	}
+	deviation, severity, err := Evaluate(point.Price, rule.AnchorPrice, rule.WarningBPS, rule.CriticalBPS)
+	if err != nil || severity == "stable" {
+		return nil, err
+	}
+	direction := "above"
+	price, _ := positive(point.Price)
+	anchor, _ := positive(rule.AnchorPrice)
+	if price.Cmp(anchor) < 0 {
+		direction = "below"
+	}
+	event := &entity.Event{
+		UserID: rule.UserID, AssetID: rule.AssetID, Kind: rule.Kind, Source: rule.Source,
+		IntervalSeconds: rule.IntervalSeconds, Time: point.Time, ObservedAt: point.ObservedAt,
+		Price: point.Price, AnchorPrice: rule.AnchorPrice, DeviationBPS: deviation,
+		Severity: severity, Direction: direction, WarningBPS: rule.WarningBPS,
+		CriticalBPS: rule.CriticalBPS, RuleVersion: rule.Version, DetectedAt: detectedAt,
+	}
+	event.ID = identity.Digest(rule.UserID + "|" + rule.AssetID + "|" + rule.Version + "|" + point.Time.UTC().Format(time.RFC3339Nano))
+	return event, nil
+}
+
+// DetectImportedCandles evaluates new observations only, using rules in force at
+// their observation times. Record makes retries and collector overlap idempotent.
+func (s *service) DetectImportedCandles(ctx context.Context, assetID string, candles []market.Candle) (int64, error) {
+	rules, err := s.repository.CandleRules(ctx, assetID)
+	if err != nil {
+		return 0, err
+	}
+	type candleKey struct {
+		source   string
+		interval time.Duration
+		at       time.Time
+	}
+	// An import may upsert the same source time more than once. Evaluate its last value.
+	unique := make(map[candleKey]market.Candle, len(candles))
+	for _, candle := range candles {
+		if candle.AssetID == assetID {
+			unique[candleKey{candle.Source, candle.Interval, candle.Time.UTC()}] = candle
+		}
+	}
+	now := time.Now().UTC()
+	var inserted int64
+	for _, rule := range rules {
+		events := make([]entity.Event, 0)
+		for _, candle := range unique {
+			if rule.Source != candle.Source || rule.IntervalSeconds != int64(candle.Interval/time.Second) {
+				continue
+			}
+			point := candlePoint(candle)
+			if point.ObservedAt.Before(rule.UpdatedAt) {
+				continue
+			}
+			event, err := thresholdEvent(rule, point, now)
+			if err != nil {
+				return inserted, err
+			}
+			if event != nil {
+				events = append(events, *event)
+			}
+		}
+		if len(events) == 0 {
+			continue
+		}
+		count, err := s.repository.Record(ctx, rule, events)
+		if err != nil {
+			return inserted, err
+		}
+		inserted += count
+	}
+	return inserted, nil
+}
+
 func (s *service) Overview(ctx context.Context, user string) (entity.Overview, error) {
 	if user == "" {
 		return entity.Overview{}, domain.ErrUnauthorized
@@ -224,11 +308,7 @@ func (s *service) Replay(ctx context.Context, user string, q entity.ReplayQuery)
 			}
 			next = page.NextCursor
 			for _, p := range page.Candles {
-				observed := p.Time.Add(query.Interval)
-				if p.SourceTime != nil {
-					observed = *p.SourceTime
-				}
-				points = append(points, entity.Point{Time: p.Time, ObservedAt: observed, Price: p.Close})
+				points = append(points, candlePoint(p))
 			}
 		}
 		for _, p := range points {
@@ -236,25 +316,13 @@ func (s *service) Replay(ctx context.Context, user string, q entity.ReplayQuery)
 			if result.Scanned > 50000 {
 				return result, domain.ErrInvalid
 			}
-			if p.ObservedAt.After(time.Now().UTC()) {
-				return result, domain.ErrInvalid
-			}
-			d, status, e := Evaluate(p.Price, rule.AnchorPrice, rule.WarningBPS, rule.CriticalBPS)
+			event, e := thresholdEvent(*rule, p, time.Now().UTC())
 			if e != nil {
 				return result, e
 			}
-			if status == "stable" {
-				continue
+			if event != nil {
+				events = append(events, *event)
 			}
-			direction := "above"
-			price, _ := positive(p.Price)
-			anchor, _ := positive(rule.AnchorPrice)
-			if price.Cmp(anchor) < 0 {
-				direction = "below"
-			}
-			event := entity.Event{UserID: user, AssetID: q.AssetID, Kind: rule.Kind, Source: rule.Source, IntervalSeconds: rule.IntervalSeconds, Time: p.Time, ObservedAt: p.ObservedAt, Price: p.Price, AnchorPrice: rule.AnchorPrice, DeviationBPS: d, Severity: status, Direction: direction, WarningBPS: rule.WarningBPS, CriticalBPS: rule.CriticalBPS, RuleVersion: rule.Version, DetectedAt: time.Now().UTC()}
-			event.ID = identity.Digest(user + "|" + q.AssetID + "|" + rule.Version + "|" + p.Time.UTC().Format(time.RFC3339Nano))
-			events = append(events, event)
 		}
 		if next == "" {
 			break

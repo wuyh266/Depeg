@@ -11,15 +11,34 @@ function Get-DockerEngineType {
     }
 }
 
-$collectorOverride = $null
+function Initialize-DockerEnvironment {
+    param([string]$TemplatePath, [string]$EnvPath)
+
+    if (Test-Path -LiteralPath $EnvPath -PathType Leaf) {
+        return
+    }
+    $content = [System.IO.File]::ReadAllText($TemplatePath)
+    $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        foreach ($name in @('DEPEG_MYSQL_PASSWORD', 'DEPEG_MYSQL_ROOT_PASSWORD', 'DEPEG_JWT_SIGNING_KEY')) {
+            $bytes = New-Object byte[] 32
+            $random.GetBytes($bytes)
+            $value = [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
+            $content = $content.Replace("$name=", "$name=$value")
+        }
+    } finally {
+        $random.Dispose()
+    }
+    [System.IO.File]::WriteAllText($EnvPath, $content, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host '首次运行已生成本地 Docker 配置与随机数据库凭据。'
+}
+
 try {
     Set-Location -LiteralPath (Join-Path $PSScriptRoot '..')
     if (-not (Test-Path -LiteralPath 'compose.yaml' -PathType Leaf)) {
         throw '找不到 compose.yaml。请把启动文件放在 Depeg 项目目录中。'
     }
-    if (-not (Test-Path -LiteralPath '.env.docker' -PathType Leaf)) {
-        throw '缺少 .env.docker。请先按 deployments/docker.md 完成首次部署。'
-    }
+    Initialize-DockerEnvironment -TemplatePath (Join-Path (Get-Location).Path 'docker.env.example') -EnvPath (Join-Path (Get-Location).Path '.env.docker')
 
     $installRoots = @(
         (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop')
@@ -62,16 +81,6 @@ try {
     }
 
     $compose = @('compose', '--env-file', '.env.docker')
-    # An older .env.docker may still point to an undeployed sibling checkout.
-    if (-not (Test-Path -LiteralPath '..\Depeg-future' -PathType Container)) {
-        $sourceSetting = Select-String -LiteralPath '.env.docker' -Pattern '^\s*(?:export\s+)?DEPEG_PYTHON_DIR\s*=' | Select-Object -Last 1
-        if ($sourceSetting.Line -match '=\s*["'']?\.\./Depeg-future["'']?\s*(?:#.*)?$') {
-            $collectorOverride = [System.IO.Path]::GetTempFileName()
-            Set-Content -LiteralPath $collectorOverride -Value 'DEPEG_PYTHON_DIR=' -Encoding Ascii
-            $compose += @('--env-file', $collectorOverride)
-        }
-    }
-
     Write-Host '正在启动 Depeg 网页和行情采集器...'
     & $dockerPath @compose up -d --build --wait --wait-timeout 180 api collector
     if ($LASTEXITCODE -ne 0) {
@@ -89,8 +98,4 @@ try {
 } catch {
     Write-Host $_.Exception.Message -ForegroundColor Red
     exit 1
-} finally {
-    if ($collectorOverride) {
-        Remove-Item -LiteralPath $collectorOverride -ErrorAction SilentlyContinue
-    }
 }

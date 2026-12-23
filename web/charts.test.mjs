@@ -1,6 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleExtrema,splitSegments,csvCell,comparisonSeries} from './static/charts.js';
+import {sampleExtrema,splitSegments,csvCell,comparisonSeries,svgPointerX} from './static/charts.js';
+import {beijingDate,beijingDateTime,beijingDayStart,beijingDefaultDates} from './static/time.js';
+
+test('Beijing formatting and date selection agree at midnight',()=>{
+  assert.equal(beijingDateTime('2026-12-23T08:07:00Z'),'2026-12-23 16:07');
+  assert.equal(beijingDate('2026-12-23T16:00:00Z'),'2026-12-24');
+  assert.equal(new Date(beijingDayStart('2026-12-24')).toISOString(),'2026-12-23T16:00:00.000Z');
+  assert.deepEqual(beijingDefaultDates('2026-12-31T16:00:00Z',2),{from:'2026-12-31',to:'2027-01-01'});
+});
+
+test('pointer coordinates use the inverse SVG screen transform including horizontal margins',()=>{
+  const svg={
+    getScreenCTM:()=>({inverse:()=>({a:.5,e:-100})}),
+    createSVGPoint:()=>({matrixTransform(matrix){return {x:this.x*matrix.a+matrix.e};}})
+  };
+  assert.equal(svgPointerX(svg,{clientX:346,clientY:250}),73);
+  assert.equal(svgPointerX(svg,{clientX:1250,clientY:250}),525);
+  assert.equal(svgPointerX(svg,{clientX:2154,clientY:250}),977);
+});
 
 test('chart reduction retains a brief crash and spike',()=>{
   const points=Array.from({length:10000},(_,i)=>({t:i*60000,y:1}));

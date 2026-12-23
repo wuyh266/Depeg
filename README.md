@@ -53,7 +53,7 @@ go run -buildvcs=false ./cmd/api
 go run -buildvcs=false ./cmd/import-coingecko -file .\coingecko_news.zip -kind daily -coin-ids tether,usd-coin,dai
 ```
 
-进入币种详情，确认并保存锚定价（例如美元锚定币以 USD 报价时为 1）和预警阈值，再点击“检测当前区间”。导入文件没有提供经确认的锚定价，因此不会自动把所有币种设为 1。刷新按钮重新读取数据库。通过 Docker 启动采集器后，可以在刷新时查看新入库的 OKX 已收盘分钟线。
+进入币种详情，确认并保存锚定价（例如美元锚定币以 USD 报价时为 1）和预警阈值。OKX 采集器后续入库的已收盘分钟行情会按保存的规则自动检测；点击“检测当前区间”可回看历史。各币种的锚定价由用户确认，网页每分钟自动刷新行情与检测记录。
 
 API 启动不会自动改表；迁移必须通过 cmd/migrate 单独执行。当前简单迁移执行器只接受本项目中不含存储过程、复杂分隔符的 DDL，并利用 schema_migrations 记录已应用文件。MySQL DDL 有隐式提交行为，迁移失败后应先检查数据库状态，再修复或重新执行。
 
@@ -133,7 +133,7 @@ python src/collect_ohlcv.py --once --import-bin $importer --start 2026-11-07T08:
 
 如果已经用 Python 保存了 CSV，Go 可以单独导入：用 `-file 路径 -asset-id ccxt.usdc-usdt -symbol USDC -quote USDT -source ccxt -interval 1m -timezone UTC "-anchor="`。CSV 里的 `exchange=okx` 和 `-source ccxt` 合起来是 `ccxt:okx`，跟论文历史的 `paper-csv:okx` 分开。显式的 `-anchor=` 让新资产的锚定价留空；已有资产的配置不会被改写，报价冲突会拒绝整批。工具只需要数据库配置，不需要网站的 JWT 密钥。
 
-确认单次写入正常后，连续采集可用 `--loop --import-bin $importer`。目标库没有该行情时，再加 `--bootstrap-from` 和明确的 UTC 起点。写库失败的 CSV 留在 Python 仓库的 `data/collector-pending/`，再次运行会先重试。
+确认单次写入正常后，连续采集可用 `--loop --import-bin $importer`，默认跟踪七个稳定币交易对。目标库没有对应行情时，从启动前约 10 分钟开始；可用 `--bootstrap-from` 指定 UTC 起点，或用 `--symbols` 指定交易对。写库或自动检测失败的 CSV 留在 Python 仓库的 `data/collector-pending/`，再次运行会先重试。
 
 ## 已实现接口
 
@@ -166,6 +166,6 @@ python src/collect_ohlcv.py --once --import-bin $importer --start 2026-11-07T08:
 
 密码使用 bcrypt，明文不入库、不返回。JWT 固定使用 HS256，验证签名、有效期、签发者、受众、令牌用途和会话；签名密钥至少 32 字节。刷新令牌在 MySQL 中只保存摘要，刷新通过事务保证单次使用。刷新后旧 access/refresh 均失效，登出也会使当前两种令牌失效。数据库不可用时拒绝授权。
 
-Docker 部署使用 Redis 缓存资产列表，并通过采集器持续补充 OKX 分钟行情。历史检测由用户在网页中发起，结果按实际观测时间保存。高级模块的旧接口与 TODO 文件保留。面向公网的部署与登录限流等运维措施需在后续部署阶段完善。
+Docker 部署使用 Redis 缓存资产列表，并通过采集器持续补充 OKX 分钟行情。默认采集 USDC/USDT、USDT/USD、PYUSD/USDT、RLUSD/USDT、USD1/USDT、USDG/USDT、USDS/USDT。复制本项目的 Depeg 与 Depeg-future 两个同级仓库后，按照 Docker 启动说明运行，采集器会自动创建及更新这些行情资产。自动检测按用户保存的规则执行，历史检测仍可手动发起。
 
 配置优先级：进程环境变量 > .env > 可选 configs/config.yaml > 非敏感默认值。环境覆盖值不会写回 .env，也不修改进程全局环境。支持 ENV_FILE、CONFIG_FILE 指定其他路径。
