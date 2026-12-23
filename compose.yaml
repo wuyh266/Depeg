@@ -78,7 +78,7 @@ services:
       context: .
       target: collector
       additional_contexts:
-        collector_src: ${DEPEG_PYTHON_DIR:-../Depeg-future}
+        collector_src: "${DEPEG_PYTHON_DIR:-https://github.com/wuyh266/Depeg-future.git#3d22711531e50e3752a2e37a706ea78c9d240cbe}"
     environment:
       <<: *database-env
       COLLECTOR_BOOTSTRAP_FROM: ${COLLECTOR_BOOTSTRAP_FROM:-}
